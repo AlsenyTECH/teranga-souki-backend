@@ -1149,3 +1149,19 @@ class MarqueProduitTests(BaseTest):
         vente = self.vendre(self.api_caissier, [{"produit": dinor.id, "quantite": 1}])
         # La marque apparaît sur le ticket.
         self.assertEqual(vente["lignes"][0]["produit_nom"], "Huile 1 L · Dinor")
+
+
+class PrixAchatInitialTests(BaseTest):
+    def test_prix_achat_initial_a_la_creation_seulement(self):
+        r = self.api_admin.post("/api/produits/", {
+            "nom": "Nescafé Classic 50 g", "marque": "Nescafé", "code_barre": "7613035974685",
+            "prix_vente": "1500", "categorie": self.categorie.id,
+            "quantite_stock": "12", "prix_achat_initial": "1100",
+        }, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(D(r.data["prix_achat_moyen"]), D("1100"))
+        self.assertNotIn("prix_achat_initial", r.data)
+        # En modification, il est ignoré : seules les réceptions changent le CUMP.
+        r = self.api_admin.patch(f"/api/produits/{r.data['id']}/", {"prix_achat_initial": "1"}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(D(r.data["prix_achat_moyen"]), D("1100"))

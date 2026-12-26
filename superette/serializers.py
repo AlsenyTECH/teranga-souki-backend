@@ -65,6 +65,14 @@ class ProduitSerializer(serializers.ModelSerializer):
     # renvoie categorie: "Boissons" (le __str__ du modèle lié) —
     # plus lisible côté Flutter sans requête supplémentaire.
     categorie_nom = serializers.StringRelatedField(source="categorie", read_only=True)
+    # Prix d'achat du stock initial, à la création seulement (produit scanné
+    # puis ajouté au catalogue avec le stock déjà en rayon) : sans lui, ce
+    # stock coûterait 0 F et la marge des premières ventes serait fausse.
+    # Ensuite, seules les réceptions font évoluer le prix de revient (CUMP).
+    prix_achat_initial = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("0"),
+        write_only=True, required=False, allow_null=True,
+    )
 
     class Meta:
         model = Produit
@@ -72,7 +80,7 @@ class ProduitSerializer(serializers.ModelSerializer):
             "id", "nom", "marque", "code_barre", "prix_achat_moyen", "prix_vente",
             "prix_vente_gros", "seuil_gros",
             "unite_vente", "quantite_stock", "seuil_alerte", "categorie", "categorie_nom",
-            "actif", "stock_bas", "date_peremption",
+            "actif", "stock_bas", "date_peremption", "prix_achat_initial",
         ]
         # prix_achat_moyen n'est JAMAIS modifiable directement depuis l'API :
         # il est recalculé automatiquement par la logique métier des
@@ -81,6 +89,18 @@ class ProduitSerializer(serializers.ModelSerializer):
 
     def get_stock_bas(self, obj):
         return obj.stock_bas()
+
+    def create(self, validated_data):
+        prix_achat = validated_data.pop("prix_achat_initial", None)
+        if prix_achat is not None:
+            validated_data["prix_achat_moyen"] = prix_achat
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        # Jamais en modification : le prix de revient d'un produit qui a déjà
+        # du stock et des ventes ne se corrige que par une réception.
+        validated_data.pop("prix_achat_initial", None)
+        return super().update(instance, validated_data)
 
     def validate_prix_vente(self, value):
         # Validation personnalisée : un prix de vente à 0 est suspect
