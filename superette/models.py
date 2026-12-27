@@ -51,12 +51,26 @@ class Utilisateur(models.Model):
 
 class Categorie(models.Model):
     libelle = models.CharField(max_length=60, unique=True)
+    # Rayon parent : « Jus de fruits » est une sous-catégorie de « Boissons
+    # et jus ». Deux niveaux seulement (une sous-catégorie n'a pas d'enfant).
+    parent = models.ForeignKey(
+        "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="sous_categories"
+    )
 
     class Meta:
         verbose_name_plural = "catégories"
 
     def __str__(self):
         return self.libelle
+
+    @property
+    def principale(self):
+        """Le rayon de premier niveau (elle-même si elle n'a pas de parent)."""
+        return self.parent or self
+
+    @property
+    def chemin(self):
+        return f"{self.parent.libelle} › {self.libelle}" if self.parent_id else self.libelle
 
 
 class UniteVente(models.TextChoices):

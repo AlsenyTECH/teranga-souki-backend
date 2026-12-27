@@ -52,9 +52,24 @@ class UtilisateurSerializer(serializers.ModelSerializer):
 
 
 class CategorieSerializer(serializers.ModelSerializer):
+    parent_libelle = serializers.CharField(source="parent.libelle", read_only=True, default=None)
+    chemin = serializers.CharField(read_only=True)
+
     class Meta:
         model = Categorie
-        fields = ["id", "libelle"]
+        fields = ["id", "libelle", "parent", "parent_libelle", "chemin"]
+
+    def validate_parent(self, parent):
+        if parent is None:
+            return parent
+        if parent.parent_id is not None:
+            raise serializers.ValidationError("Une sous-catégorie ne peut pas avoir elle-même de sous-catégorie.")
+        if self.instance is not None:
+            if parent.pk == self.instance.pk:
+                raise serializers.ValidationError("Une catégorie ne peut pas être son propre parent.")
+            if self.instance.sous_categories.exists():
+                raise serializers.ValidationError("Cette catégorie a des sous-catégories : elle reste un rayon principal.")
+        return parent
 
 
 class ProduitSerializer(serializers.ModelSerializer):
@@ -65,6 +80,9 @@ class ProduitSerializer(serializers.ModelSerializer):
     # renvoie categorie: "Boissons" (le __str__ du modèle lié) —
     # plus lisible côté Flutter sans requête supplémentaire.
     categorie_nom = serializers.StringRelatedField(source="categorie", read_only=True)
+    # Rayon de premier niveau (filtres de la caisse) et chemin complet.
+    categorie_principale = serializers.CharField(source="categorie.principale.libelle", read_only=True)
+    categorie_chemin = serializers.CharField(source="categorie.chemin", read_only=True)
     # Prix d'achat du stock initial, à la création seulement (produit scanné
     # puis ajouté au catalogue avec le stock déjà en rayon) : sans lui, ce
     # stock coûterait 0 F et la marge des premières ventes serait fausse.
@@ -80,6 +98,7 @@ class ProduitSerializer(serializers.ModelSerializer):
             "id", "nom", "marque", "code_barre", "prix_achat_moyen", "prix_vente",
             "prix_vente_gros", "seuil_gros",
             "unite_vente", "quantite_stock", "seuil_alerte", "categorie", "categorie_nom",
+            "categorie_principale", "categorie_chemin",
             "actif", "stock_bas", "date_peremption", "prix_achat_initial",
         ]
         # prix_achat_moyen n'est JAMAIS modifiable directement depuis l'API :
