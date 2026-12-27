@@ -1165,3 +1165,44 @@ class PrixAchatInitialTests(BaseTest):
         r = self.api_admin.patch(f"/api/produits/{r.data['id']}/", {"prix_achat_initial": "1"}, format="json")
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(D(r.data["prix_achat_moyen"]), D("1100"))
+
+
+class CatalogueModeleTests(BaseTest):
+    def test_import_des_rayons_deux_niveaux_sans_doublon(self):
+        r = self.api_admin.post("/api/catalogue-modele/importer/", format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertGreater(r.data["crees"], 30)
+        sauces = Categorie.objects.get(libelle="Sauces")
+        self.assertEqual(sauces.parent.libelle, "Sauces et condiments")
+        self.assertIsNone(Categorie.objects.get(libelle="Farines et semoules").parent)
+        # Relancer ne crée rien de plus.
+        avant = Categorie.objects.count()
+        r = self.api_admin.post("/api/catalogue-modele/importer/", format="json")
+        self.assertEqual(r.data["crees"], 0)
+        self.assertEqual(Categorie.objects.count(), avant)
+        # La liste des types sert aux suggestions de nom.
+        modele = self.api_admin.get("/api/catalogue-modele/").data
+        sauces_types = next(s for r_ in modele for s in r_.get("sous_categories", []) if s["libelle"] == "Sauces")["types"]
+        self.assertIn("Mayonnaise", sauces_types)
+        # Un caissier sans droit catalogue ne peut pas importer.
+        self.assertEqual(self.api_caissier.post("/api/catalogue-modele/importer/", format="json").status_code, 403)
+
+    def test_produit_dans_une_sous_categorie_et_plusieurs_marques(self):
+        self.api_admin.post("/api/catalogue-modele/importer/", format="json")
+        sauces = Categorie.objects.get(libelle="Sauces")
+        for marque in ("Lesieur", "Amora"):
+            r = self.api_admin.post("/api/produits/", {
+                "nom": "Mayonnaise 500 g", "marque": marque, "prix_vente": "1500", "categorie": sauces.id,
+            }, format="json")
+            self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data["categorie_nom"], "Sauces")
+        self.assertEqual(r.data["categorie_principale"], "Sauces et condiments")
+        self.assertEqual(r.data["categorie_chemin"], "Sauces et condiments › Sauces")
+        cat = self.api_admin.get(f"/api/categories/{sauces.id}/").data
+        self.assertEqual(cat["chemin"], "Sauces et condiments › Sauces")
+
+    def test_pas_de_troisieme_niveau(self):
+        self.api_admin.post("/api/catalogue-modele/importer/", format="json")
+        sauces = Categorie.objects.get(libelle="Sauces")
+        r = self.api_admin.post("/api/categories/", {"libelle": "Mayonnaises", "parent": sauces.id}, format="json")
+        self.assertEqual(r.status_code, 400)

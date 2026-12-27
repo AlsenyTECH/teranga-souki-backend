@@ -85,9 +85,47 @@ class CategorieViewSet(SuppressionProtegeeMixin, viewsets.ModelViewSet):
     # ModelViewSet donne automatiquement les 5 actions REST standard :
     # list (GET /categories/), retrieve (GET /categories/1/),
     # create (POST), update (PUT/PATCH), destroy (DELETE)
-    queryset = Categorie.objects.all()
+    queryset = Categorie.objects.select_related("parent").all()
     serializer_class = CategorieSerializer
     permission_classes = [PeutGererCatalogue]
+
+
+class CatalogueModeleView(APIView):
+    """
+    GET  /api/catalogue-modele/          — rayons et types de produits de la
+         boutique (sert aux suggestions de nom à la création d'un produit).
+    POST /api/catalogue-modele/importer/ — crée d'un clic les catégories et
+         sous-catégories manquantes ; celles qui existent déjà sont gardées.
+    """
+    permission_classes = [PeutGererCatalogue]
+
+    def get(self, request):
+        from .catalogue_modele import CATALOGUE_MODELE
+        return Response(CATALOGUE_MODELE)
+
+
+class CatalogueModeleImportView(APIView):
+    permission_classes = [PeutGererCatalogue]
+
+    def post(self, request):
+        from .catalogue_modele import CATALOGUE_MODELE
+        crees, existantes = 0, 0
+        with transaction.atomic():
+            for rayon in CATALOGUE_MODELE:
+                principale, cree = Categorie.objects.get_or_create(libelle=rayon["libelle"])
+                crees += cree
+                existantes += not cree
+                for sous in rayon.get("sous_categories", []):
+                    categorie, cree = Categorie.objects.get_or_create(
+                        libelle=sous["libelle"], defaults={"parent": principale}
+                    )
+                    if not cree and categorie.parent_id is None and not categorie.sous_categories.exists():
+                        # Catégorie déjà créée à la main avec ce nom : rangée sous son rayon.
+                        categorie.parent = principale
+                        categorie.save(update_fields=["parent"])
+                    crees += cree
+                    existantes += not cree
+        return Response({"crees": crees, "existantes": existantes})
 
 
 class ProduitViewSet(SuppressionProtegeeMixin, viewsets.ModelViewSet):
@@ -96,7 +134,7 @@ class ProduitViewSet(SuppressionProtegeeMixin, viewsets.ModelViewSet):
     # Le paramètre ?tous=1 lève ce filtre — utilisé par la page
     # Catalogue admin, qui doit pouvoir voir ET réactiver un produit
     # désactivé, pas juste le perdre de vue après désactivation.
-    queryset = Produit.objects.all().select_related("categorie")
+    queryset = Produit.objects.all().select_related("categorie", "categorie__parent")
     # select_related("categorie") : évite le problème "N+1 requêtes" —
     # sans ça, Django ferait une requête SQL supplémentaire par produit
     # rien que pour aller chercher son nom de catégorie. Un seul JOIN

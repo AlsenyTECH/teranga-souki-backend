@@ -4,7 +4,7 @@
 from rest_framework.routers import DefaultRouter
 from django.urls import path, include
 from .views import (
-    CategorieViewSet, ProduitViewSet, ClientViewSet,
+    CategorieViewSet, ProduitViewSet, ClientViewSet, CatalogueModeleView, CatalogueModeleImportView,
     FournisseurViewSet, ConnexionView, DeconnexionView, VenteView,
     ApprovisionnementView, ApprovisionnementDetailView, RetourApproView, DepenseViewSet, RapportJournalierView,
     RapportPeriodeView, RoleViewSet, UtilisateurListCreateView,
@@ -62,6 +62,8 @@ urlpatterns = [
     path("inventaires/<int:pk>/valider/", InventaireValiderView.as_view(), name="inventaire-valider"),
     path("comptabilite/", ComptabiliteView.as_view(), name="comptabilite"),
     path("sauvegarde/", SauvegardeView.as_view(), name="sauvegarde"),
+    path("catalogue-modele/", CatalogueModeleView.as_view(), name="catalogue-modele"),
+    path("catalogue-modele/importer/", CatalogueModeleImportView.as_view(), name="catalogue-modele-importer"),
     path("livraisons/", LivraisonListView.as_view(), name="livraisons"),
     path("livraisons/<int:pk>/", LivraisonDetailView.as_view(), name="livraison-detail"),
     path("livraisons/<int:pk>/<str:action>/", LivraisonActionView.as_view(), name="livraison-action"),
