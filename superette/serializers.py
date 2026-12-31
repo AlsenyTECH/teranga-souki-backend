@@ -96,7 +96,7 @@ class ProduitSerializer(serializers.ModelSerializer):
         model = Produit
         fields = [
             "id", "nom", "marque", "code_barre", "prix_achat_moyen", "prix_vente",
-            "prix_vente_gros", "seuil_gros",
+            "prix_vente_gros", "seuil_gros", "unites_par_carton",
             "unite_vente", "quantite_stock", "seuil_alerte", "categorie", "categorie_nom",
             "categorie_principale", "categorie_chemin",
             "actif", "stock_bas", "date_peremption", "prix_achat_initial",
@@ -898,6 +898,12 @@ def _appliquer_ligne_appro(appro, ligne):
         if stock_avant <= 0 or produit.date_peremption is None or date_peremption < produit.date_peremption:
             produit.date_peremption = date_peremption
             champs_modifies.append("date_peremption")
+
+    # Reçu au carton : le produit retient le conditionnement, l'app le
+    # proposera à la réception suivante.
+    if quantite_par_lot is not None and produit.unites_par_carton != quantite_par_lot:
+        produit.unites_par_carton = quantite_par_lot
+        champs_modifies.append("unites_par_carton")
 
     prix_vente_saisi = ligne.get("prix_vente")
     if prix_vente_saisi is not None:

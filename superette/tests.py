@@ -1206,3 +1206,42 @@ class CatalogueModeleTests(BaseTest):
         sauces = Categorie.objects.get(libelle="Sauces")
         r = self.api_admin.post("/api/categories/", {"libelle": "Mayonnaises", "parent": sauces.id}, format="json")
         self.assertEqual(r.status_code, 400)
+
+
+class UnitesParCartonTests(BaseTest):
+    def _creer(self, **extra):
+        categorie = Categorie.objects.create(libelle="Cartons")
+        r = self.api_admin.post("/api/produits/", {
+            "nom": "Mayonnaise 500 g", "prix_vente": "600", "categorie": categorie.id, **extra,
+        }, format="json")
+        return r
+
+    def test_enregistre_a_la_creation_modifiable_et_jamais_nul_ou_negatif(self):
+        r = self._creer(unites_par_carton="24", prix_achat_initial="416.67", quantite_stock="48")
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(Decimal(r.data["unites_par_carton"]), Decimal("24"))
+        self.assertEqual(Decimal(r.data["prix_achat_moyen"]), Decimal("416.67"))
+        url = f"/api/produits/{r.data['id']}/"
+        self.assertEqual(self.api_admin.patch(url, {"unites_par_carton": "0"}, format="json").status_code, 400)
+        r = self.api_admin.patch(url, {"unites_par_carton": None}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertIsNone(r.data["unites_par_carton"])
+
+    def test_reception_au_carton_memorise_le_conditionnement(self):
+        produit_id = self._creer().data["id"]
+        fournisseur = Fournisseur.objects.create(nom="Grossiste", contact="770000000")
+        r = self.api_admin.post("/api/approvisionnements/", {
+            "fournisseur": fournisseur.id,
+            "lignes": [{"produit": produit_id, "quantite_recue": "72", "prix_lot": "10000", "quantite_par_lot": "24"}],
+        }, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        produit = Produit.objects.get(pk=produit_id)
+        self.assertEqual(produit.unites_par_carton, Decimal("24"))
+        self.assertEqual(produit.prix_achat_moyen, Decimal("416.67"))
+        # Une réception à l'unité ne l'efface pas.
+        self.api_admin.post("/api/approvisionnements/", {
+            "fournisseur": fournisseur.id,
+            "lignes": [{"produit": produit_id, "quantite_recue": "2", "prix_unitaire_achat": "420"}],
+        }, format="json")
+        produit.refresh_from_db()
+        self.assertEqual(produit.unites_par_carton, Decimal("24"))
