@@ -109,6 +109,13 @@ class Produit(models.Model):
         max_digits=10, decimal_places=3, null=True, blank=True,
         validators=[MinValueValidator(0.001)]
     )
+    # Conditionnement d'achat habituel : « carton de 24 » (ou « sac de 25 kg »
+    # pour un produit au poids). Pré-remplit la réception suivante ; ne sert
+    # à aucun calcul de prix côté serveur. Vide si inconnu.
+    unites_par_carton = models.DecimalField(
+        max_digits=10, decimal_places=3, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.001"))]
+    )
     # NOUVEAU : distingue les produits vendus à l'unité (Coca, savon...)
     # de ceux vendus au poids (pomme de terre, blanc de poulet...).
     unite_vente = models.CharField(max_length=10, choices=UniteVente.choices, default=UniteVente.UNITE)
